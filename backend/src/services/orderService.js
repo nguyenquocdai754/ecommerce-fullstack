@@ -1,4 +1,5 @@
 const pool = require("../config/database");
+const vouchers = require("./voucherService");
 
 const createOrder = async (userId, input) => {
   const { items, recipient, phone, address, note, paymentMethod } = input;
@@ -58,14 +59,17 @@ const createOrder = async (userId, input) => {
     }
     const subtotal = total;
     const shippingFee = shippingMethod === "EXPRESS" ? 45000 : subtotal >= 150000 ? 0 : 25000;
-    total = subtotal + shippingFee;
+    const voucher = await vouchers.reserve(connection, userId, input, subtotal, shippingFee);
+    total = subtotal - voucher.discount + shippingFee;
     const status = paymentMethod === "ONLINE" ? "PENDING_PAYMENT" : "PENDING";
     const [orderResult] = await connection.execute(
       `INSERT INTO orders
        (user_id, total_amount, status, shipping_address, recipient_name,
-        recipient_phone, note, payment_method, payment_status, shipping_method, shipping_fee)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` ,
-      [userId, total, status, address.trim(), recipient.trim(), phone.trim(), String(note || "").trim(), paymentMethod, "UNPAID", shippingMethod, shippingFee],
+        recipient_phone, note, payment_method, payment_status, shipping_method, shipping_fee,
+        subtotal, voucher_id, voucher_code, discount_amount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)` ,
+      [userId, total, status, address.trim(), recipient.trim(), phone.trim(), String(note || "").trim(), paymentMethod, "UNPAID", shippingMethod, shippingFee,
+        subtotal, voucher.id, voucher.code, voucher.discount],
     );
     for (const item of orderItems) {
       await connection.execute(
@@ -84,7 +88,7 @@ const createOrder = async (userId, input) => {
       [orderResult.insertId, status, "Đơn hàng được tạo"],
     );
     await connection.commit();
-    return { id: orderResult.insertId, subtotal, shippingFee, total, status, paymentMethod, shippingMethod };
+    return { id: orderResult.insertId, subtotal, discount: voucher.discount, shippingFee, total, status, paymentMethod, shippingMethod };
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -152,6 +156,7 @@ const cancelOrder = async (orderId, userId, reason) => {
     for (const item of items) {
       await connection.execute("UPDATE books SET stock = stock + ? WHERE id = ?", [item.quantity, item.book_id]);
     }
+    await vouchers.release(connection, orderId);
     await connection.execute(
       "UPDATE orders SET status = 'CANCELLED', payment_status = IF(payment_status = 'PAID', 'REFUNDED', 'CANCELLED'), cancel_reason = ? WHERE id = ?",
       [String(reason || "Khách hàng yêu cầu hủy").trim().slice(0, 500), orderId],
@@ -221,6 +226,7 @@ const updateStatus = async (orderId, nextStatus) => {
     if (nextStatus === "CANCELLED") {
       const [items] = await connection.execute("SELECT book_id, quantity FROM order_items WHERE order_id = ?", [orderId]);
       for (const item of items) await connection.execute("UPDATE books SET stock = stock + ? WHERE id = ?", [item.quantity, item.book_id]);
+      await vouchers.release(connection, orderId);
       await connection.execute("UPDATE orders SET payment_status = IF(payment_status = 'PAID', 'REFUNDED', 'CANCELLED') WHERE id = ?", [orderId]);
       await connection.execute("UPDATE payments SET status = 'CANCELLED' WHERE order_id = ? AND status IN ('PENDING', 'FAILED', 'PAID')", [orderId]);
     }

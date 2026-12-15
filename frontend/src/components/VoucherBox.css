@@ -1,0 +1,40 @@
+.voucher-row, .voucher-alert {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0;
+  color: #385841;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.voucher-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #cddacd;
+  padding: 10px;
+  border-radius: 6px;
+}
+.voucher-row button, .voucher-alert button {
+  background: #395940;
+  color: white;
+  border: 0;
+  border-radius: 6px;
+  padding: 10px 14px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.voucher-row button:disabled { opacity: .55; cursor: default; }
+.voucher-warn, .voucher-alert { color: #a6291a; }
+.voucher-alert {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 10000;
+  max-width: calc(100vw - 28px);
+  background: #fffaf6;
+  border-left: 4px solid #a6291a;
+  border-radius: 8px;
+  padding: 14px;
+  box-shadow: 0 6px 26px #35231b26;
+}

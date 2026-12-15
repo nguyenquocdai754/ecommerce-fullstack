@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { createOrder } from "../services/orderService";
 import api from "../services/api";
+import { clearVoucher, useVoucher } from "../services/voucherService";
+import { VoucherStatus } from "../components/VoucherBox";
 
 const CART_KEY = "an-nhien-cart";
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
@@ -19,7 +21,8 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.sale_price) * Number(item.quantity), 0), [cart]);
   const shippingFee = form.shippingMethod === "EXPRESS" ? 45000 : total >= 150000 ? 0 : 25000;
-  const grandTotal = total + shippingFee;
+  const voucher = useVoucher(cart, total);
+  const grandTotal = total - voucher.discount + shippingFee;
 
   useEffect(() => {
     let active = true;
@@ -39,10 +42,18 @@ export default function CheckoutPage() {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (loading || voucher.pending || voucher.error) return;
     setError("");
     setLoading(true);
     try {
-      const order = await createOrder({ ...form, items: cart.map(({ id, quantity }) => ({ id, quantity })) });
+      const order = await createOrder({
+        ...form,
+        items: cart.map(({ id, quantity }) => ({ id, quantity })),
+        voucherCode: voucher.code || undefined,
+        expectedDiscount: voucher.discount,
+        expectedTotal: grandTotal,
+      });
+      clearVoucher();
       localStorage.removeItem(CART_KEY);
       setCart([]);
       if (form.paymentMethod === "ONLINE") {
@@ -69,6 +80,10 @@ export default function CheckoutPage() {
           {cart.map((item) => <div className="checkout-item" key={item.id}><span>{item.name} × {item.quantity}</span><strong>{money(item.sale_price * item.quantity)}</strong></div>)}
         </div>
         <div className="checkout-total"><span>Tạm tính</span><strong>{money(total)}</strong></div>
+        <VoucherStatus voucher={voucher} />
+        {voucher.discount > 0 && <div className="checkout-total">
+          <span>Giảm giá</span><strong>−{money(voucher.discount)}</strong>
+        </div>}
         <div className="checkout-total"><span>Phí vận chuyển dự kiến</span><strong>{shippingFee ? money(shippingFee) : "Miễn phí"}</strong></div>
         <div className="checkout-total"><span>Tổng thanh toán dự kiến</span><strong>{money(grandTotal)}</strong></div>
         <p className="checkout-note">Phí tiêu chuẩn 25.000đ, miễn phí từ 150.000đ; giao nhanh 45.000đ. Backend sẽ tính lại khi đặt hàng.</p>
@@ -81,7 +96,7 @@ export default function CheckoutPage() {
           <label>Ghi chú đơn hàng<textarea rows="2" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
           <label>Phương thức vận chuyển<select value={form.shippingMethod} onChange={(e) => setForm({ ...form, shippingMethod: e.target.value })}><option value="STANDARD">Tiêu chuẩn (2–4 ngày)</option><option value="EXPRESS">Giao nhanh (1–2 ngày)</option></select></label>
           <label>Phương thức thanh toán<select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}><option value="COD">Thanh toán khi nhận hàng (COD)</option><option value="ONLINE">Thanh toán trực tuyến mô phỏng</option></select></label>
-          <button className="checkout-submit" disabled={loading}>{loading ? "Đang tạo đơn…" : `Đặt hàng · ${money(grandTotal)}`}</button>
+          <button className="checkout-submit" disabled={loading || voucher.pending || !!voucher.error}>{loading ? "Đang tạo đơn…" : `Đặt hàng · ${money(grandTotal)}`}</button>
         </form>
       </section>
     </main>

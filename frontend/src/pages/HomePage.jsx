@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../services/api";
 import "./HomePage.css";
+import VoucherBox from "../components/VoucherBox";
+import { useVoucher } from "../services/voucherService";
 
 const CART_KEY = "an-nhien-cart";
 const readCart = () => {
@@ -233,6 +235,7 @@ export default function HomePage() {
     (n, item) => n + item.sale_price * item.quantity,
     0,
   );
+  const voucher = useVoucher(cart, total);
   const detailImages = detail ? [...new Set([detail.thumbnail, ...(detail.images || []).map((image) => image.image_url)].filter(Boolean))] : [];
   const search = (event) => {
     event.preventDefault();
@@ -727,10 +730,15 @@ export default function HomePage() {
                   ))}
                 </div>
                 <div className="cart-summary">
+                  {auth.loggedIn && <VoucherBox voucher={voucher} />}
                   <p>
                     <span>Tạm tính</span>
                     <strong>{money(total)}</strong>
                   </p>
+                  {voucher.discount > 0 && <>
+                    <p><span>Giảm giá</span><strong>−{money(voucher.discount)}</strong></p>
+                    <p><span>Sau giảm giá</span><strong>{money(total - voucher.discount)}</strong></p>
+                  </>}
                   <small>Phí vận chuyển sẽ được tính khi xác nhận đơn.</small>
                   {!auth.loggedIn && (
                     <button
@@ -745,7 +753,7 @@ export default function HomePage() {
                     <button
                       className="checkout-button"
                       type="button"
-                      disabled={blocked}
+                      disabled={blocked || voucher.pending || !!voucher.error}
                       onClick={() => navigate("/checkout")}
                     >
                       Tiến hành đặt hàng
