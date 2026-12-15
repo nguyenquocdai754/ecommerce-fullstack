@@ -38,6 +38,57 @@ const readAuth = () => {
 };
 const money = (value) => `${Number(value || 0).toLocaleString("vi-VN")} đ`;
 
+const stockOf = (product) => Math.max(0, Math.trunc(Number(product?.stock_quantity)) || 0);
+
+function QuantityPicker({ product, value, reserved = 0, onChange, onRemove }) {
+  const stock = stockOf(product);
+  const max = Math.max(0, stock - reserved);
+  const qty = Math.min(value, max);
+  const [draft, setDraft] = useState(null);
+  const [warning, setWarning] = useState("");
+  const update = (number) => {
+    setDraft(null);
+    setWarning(number > max ? "Bạn có thể chọn tối đa " + max + " cuốn." : "");
+    if (max) onChange(Math.min(max, Math.max(1, number)));
+  };
+  const input = (event) => {
+    const text = event.target.value;
+    if (!/^\d*$/.test(text)) {
+      setWarning("Chỉ nhập số nguyên dương.");
+      return;
+    }
+    if (!text || Number(text) === 0) {
+      setDraft(text);
+      setWarning("");
+      return;
+    }
+    update(Number(text));
+  };
+  const finish = () => {
+    if (draft) update(1);
+    else setDraft(null);
+  };
+  return (
+    <div className="book-qty">
+      <div className="quantity-row">
+        <button type="button" aria-label="Giảm" disabled={qty <= 1} onClick={() => update(qty - 1)}>−</button>
+        <input type="text" inputMode="numeric" aria-label={"Số lượng " + product.name}
+          disabled={!max} value={draft ?? qty} onFocus={e => e.target.select()}
+          onChange={input} onBlur={finish}
+          onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
+        <button type="button" aria-label="Tăng" disabled={qty >= max} onClick={() => update(qty + 1)}>+</button>
+        {onRemove && <button className="remove-button" type="button" onClick={onRemove}>Xóa</button>}
+      </div>
+      <div className={stock === 0 ? "sold" : stock <= 10 ? "low" : "available"}>
+        {stock ? (stock <= 10 ? "Chỉ còn " : "Còn ") + stock + " sản phẩm trong kho" : "Hết hàng"}
+      </div>
+      {reserved > 0 && <div>Đã có {reserved} cuốn trong giỏ · Có thể thêm {max}</div>}
+      {warning && <div className="low" role="alert">{warning}</div>}
+      <div className="line-sum" aria-live="polite">Thành tiền: {money(product.sale_price * qty)}</div>
+    </div>
+  );
+}
+
 export default function HomePage() {
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
@@ -75,6 +126,14 @@ export default function HomePage() {
       if (!bookData.success || !Array.isArray(bookData.data))
         throw new Error(bookData.message || "Dữ liệu sách không hợp lệ.");
       setProducts(bookData.data);
+      const catalogue = new Map(bookData.data.map(p => [String(p.id), p]));
+      setCart(items => items.map(item => {
+        const product = catalogue.get(String(item.id));
+        const stock = stockOf(product);
+        return { ...item, stock_quantity: stock,
+          sale_price: Number(product?.sale_price ?? item.sale_price),
+          quantity: stock ? Math.min(stock, Math.max(1, Math.trunc(item.quantity) || 1)) : 0 };
+      }));
       setCategories(
         categoryData?.success && Array.isArray(categoryData.data)
           ? categoryData.data
@@ -182,72 +241,42 @@ export default function HomePage() {
       .getElementById("catalogue")
       ?.scrollIntoView({ behavior: "smooth" });
   };
-  const openDetail = (product) => { setSelectedDetailImage(product.thumbnail || ""); setDetail(product); };
-  const add = (product) => {
+  const [selectedQty, setSelectedQty] = useState(1);
+  const inCart = (product) => cart.find((item) => String(item.id) === String(product.id))?.quantity ?? 0;
+  const available = detail ? Math.max(0, stockOf(detail) - inCart(detail)) : 0;
+  const blocked = loading || !!loadError || cart.some(item => item.quantity > stockOf(item));
+  const openDetail = (product) => {
+    setSelectedQty(1);
+    setSelectedDetailImage(product.thumbnail || "");
+    setDetail(product);
+  };
+  const add = (product, amount = 1, checkout = false) => {
     if (!auth.loggedIn) {
       setNotice("Đăng nhập để thêm sách vào giỏ hàng.");
       navigate("/login", { state: { from: "/" } });
       return;
     }
     const id = String(product.id);
-    const stock = Number(product.stock_quantity);
-    if (stock <= 0) {
-      setNotice("Sách này hiện đã hết hàng.");
+    const stock = stockOf(product);
+    const existing = inCart(product);
+    const quantity = existing + amount;
+    if (!Number.isSafeInteger(amount) || amount < 1 || quantity > stock) {
+      setNotice("Số lượng vượt quá tồn kho.");
       return;
     }
-    setCart((items) => {
-      const found = items.find((item) => String(item.id) === id);
-      if (found && found.quantity >= stock) {
-        setNotice("Đã đạt số lượng còn trong kho.");
-        return items;
-      }
-      return found
-        ? items.map((item) =>
-            String(item.id) === id
-              ? { ...item, quantity: item.quantity + 1 }
-              : item,
-          )
-        : [
-            ...items,
-            {
-              id,
-              name: product.name,
-              author: product.author || "",
-              thumbnail: product.thumbnail || "",
-              sale_price: Number(product.sale_price),
-              stock_quantity: stock,
-              quantity: 1,
-            },
-          ];
-    });
-    setNotice(`Đã thêm “${product.name}” vào giỏ.`);
-  };
-  const quantity = (id, delta) =>
-    setCart((items) =>
-      items
-        .map((item) =>
-          String(item.id) === String(id)
-            ? {
-                ...item,
-                quantity: Math.min(
-                  Number(item.stock_quantity) || 99,
-                  item.quantity + delta,
-                ),
-              }
-            : item,
-        )
-        .filter((item) => item.quantity > 0),
-    );
-  const buyNow = (product) => {
-    if (!auth.loggedIn) { setNotice("Đăng nhập để mua hàng."); navigate("/login", { state: { from: "/checkout" } }); return; }
-    const id = String(product.id);
-    const stock = Number(product.stock_quantity);
-    if (stock <= 0) { setNotice("Sách này hiện đã hết hàng."); return; }
-    const existing = cart.find((item) => String(item.id) === id);
-    const next = existing
-      ? cart.map((item) => String(item.id) === id ? { ...item, quantity: Math.min(stock, item.quantity + 1), sale_price: product.sale_price, stock_quantity: stock } : item)
-      : [...cart, { id, name: product.name, author: product.author || "", thumbnail: product.thumbnail || "", sale_price: Number(product.sale_price), stock_quantity: stock, quantity: 1 }];
-    localStorage.setItem(CART_KEY, JSON.stringify(next)); setCart(next); navigate("/checkout");
+    const item = {
+      id, name: product.name, author: product.author || "", thumbnail: product.thumbnail || "",
+      sale_price: Number(product.sale_price), stock_quantity: stock, quantity,
+    };
+    const next = existing ? cart.map(x => String(x.id) === id ? item : x) : [...cart, item];
+    setCart(next);
+    if (checkout) {
+      localStorage.setItem(CART_KEY, JSON.stringify(next));
+      navigate("/checkout");
+    } else {
+      setSelectedQty(1);
+      setNotice("Đã thêm " + amount + " cuốn “" + product.name + "” vào giỏ.");
+    }
   };
   const logout = () => {
     sessionStorage.clear();
@@ -575,7 +604,7 @@ export default function HomePage() {
                         <strong>{money(p.sale_price)}</strong>
                         <button
                           type="button"
-                          disabled={out}
+                          disabled={out || inCart(p) >= Number(p.stock_quantity)}
                           onClick={() => add(p)}
                         >
                           {out ? "Tạm hết" : "＋ Thêm"}
@@ -688,37 +717,11 @@ export default function HomePage() {
                       <div className="cart-item-info">
                         <strong>{item.name}</strong>
                         <span>{money(item.sale_price)}</span>
-                        <div className="quantity-row">
-                          <button
-                            type="button"
-                            onClick={() => quantity(item.id, -1)}
-                            aria-label="Giảm"
-                          >
-                            −
-                          </button>
-                          <span>{item.quantity}</span>
-                          <button
-                            type="button"
-                            disabled={item.quantity >= item.stock_quantity}
-                            onClick={() => quantity(item.id, 1)}
-                            aria-label="Tăng"
-                          >
-                            ＋
-                          </button>
-                          <button
-                            className="remove-button"
-                            type="button"
-                            onClick={() =>
-                              setCart((items) =>
-                                items.filter(
-                                  (x) => String(x.id) !== String(item.id),
-                                ),
-                              )
-                            }
-                          >
-                            Xóa
-                          </button>
-                        </div>
+                        <QuantityPicker product={item} value={item.quantity}
+                          onChange={(quantity) => setCart((items) => items.map((x) =>
+                            x.id === item.id ? { ...x, quantity } : x))}
+                          onRemove={() => setCart((items) => items.filter((x) => x.id !== item.id))}
+                        />
                       </div>
                     </div>
                   ))}
@@ -742,6 +745,7 @@ export default function HomePage() {
                     <button
                       className="checkout-button"
                       type="button"
+                      disabled={blocked}
                       onClick={() => navigate("/checkout")}
                     >
                       Tiến hành đặt hàng
@@ -798,20 +802,18 @@ export default function HomePage() {
               <div className="review-summary"><strong>★ {Number(reviewSummary.average).toFixed(1)}</strong><span>{reviewSummary.count} đánh giá</span></div>
               <div className="review-list">{reviews.length ? reviews.map((review) => <article key={review.id}><div><strong>{review.full_name}</strong><span>★ {review.rating} · {new Date(review.created_at).toLocaleDateString("vi-VN")}</span></div>{review.title && <b>{review.title}</b>}<p>{review.comment}</p>{auth.loggedIn && Number(auth.userId) === Number(review.user_id) && <div className="review-actions"><button type="button" onClick={() => editReview(review)}>Sửa</button><button type="button" onClick={() => deleteReview(review)}>Xóa</button></div>}</article>) : <small>Chưa có đánh giá cho sách này.</small>}</div>
               {auth.loggedIn && auth.role === "CUSTOMER" && <form className="review-form" onSubmit={submitReview}><strong>{myReview ? "Chỉnh sửa đánh giá của bạn" : "Đánh giá sau khi nhận sách"}</strong><label>Số sao<select value={reviewDraft.rating} onChange={(e) => setReviewDraft({ ...reviewDraft, rating: Number(e.target.value) })}><option value={5}>5 sao</option><option value={4}>4 sao</option><option value={3}>3 sao</option><option value={2}>2 sao</option><option value={1}>1 sao</option></select></label><input maxLength="160" placeholder="Tiêu đề (không bắt buộc)" value={reviewDraft.title} onChange={(e) => setReviewDraft({ ...reviewDraft, title: e.target.value })} /><textarea required maxLength="3000" placeholder="Chia sẻ cảm nhận của bạn" value={reviewDraft.comment} onChange={(e) => setReviewDraft({ ...reviewDraft, comment: e.target.value })} />{reviewError && <small className="form-error">{reviewError}</small>}<button className="outline-button">{myReview ? "Cập nhật đánh giá" : "Gửi đánh giá"}</button>{myReview?.status === "HIDDEN" && <small>Đánh giá đang được ẩn; bạn vẫn có thể chỉnh sửa hoặc xóa.</small>}</form>}
-              <small>
-                {Number(detail.stock_quantity) > 0
-                  ? `Còn ${detail.stock_quantity} cuốn`
-                  : "Hiện đã hết hàng"}
-              </small>
-              <button
-                className="checkout-button"
-                disabled={Number(detail.stock_quantity) <= 0}
-                type="button"
-                onClick={() => add(detail)}
-              >
+              <QuantityPicker key={detail.id} product={detail} value={selectedQty}
+                reserved={inCart(detail)} onChange={setSelectedQty} />
+              <button className="checkout-button" disabled={!available}
+                type="button" onClick={() => add(detail, selectedQty)}>
                 Thêm vào giỏ hàng
               </button>
-              {auth.loggedIn && auth.role === "CUSTOMER" && Number(detail.stock_quantity) > 0 && <button className="outline-button buy-now-button" type="button" onClick={() => buyNow(detail)}>Mua ngay</button>}
+              {auth.loggedIn && auth.role === "CUSTOMER" && (
+                <button className="outline-button buy-now-button" type="button"
+                  disabled={!available || blocked} onClick={() => add(detail, selectedQty, true)}>
+                  Mua ngay
+                </button>
+              )}
               {products.some((product) => Number(product.id) !== Number(detail.id) && Number(product.category_id) === Number(detail.category_id)) && <div className="related-products"><h3>Sách cùng danh mục</h3>{products.filter((product) => Number(product.id) !== Number(detail.id) && Number(product.category_id) === Number(detail.category_id)).slice(0, 4).map((product) => <button type="button" key={product.id} onClick={() => openDetail(product)}>{product.name} · {money(product.sale_price)}</button>)}</div>}
             </div>
           </section>

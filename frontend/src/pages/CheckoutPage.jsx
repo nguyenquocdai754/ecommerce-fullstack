@@ -19,6 +19,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const total = useMemo(() => cart.reduce((sum, item) => sum + Number(item.sale_price) * Number(item.quantity), 0), [cart]);
   const shippingFee = form.shippingMethod === "EXPRESS" ? 45000 : total >= 150000 ? 0 : 25000;
+  const grandTotal = total + shippingFee;
 
   useEffect(() => {
     let active = true;
@@ -69,7 +70,7 @@ export default function CheckoutPage() {
         </div>
         <div className="checkout-total"><span>Tạm tính</span><strong>{money(total)}</strong></div>
         <div className="checkout-total"><span>Phí vận chuyển dự kiến</span><strong>{shippingFee ? money(shippingFee) : "Miễn phí"}</strong></div>
-        <div className="checkout-total"><span>Tổng thanh toán dự kiến</span><strong>{money(total + shippingFee)}</strong></div>
+        <div className="checkout-total"><span>Tổng thanh toán dự kiến</span><strong>{money(grandTotal)}</strong></div>
         <p className="checkout-note">Phí tiêu chuẩn 25.000đ, miễn phí từ 150.000đ; giao nhanh 45.000đ. Backend sẽ tính lại khi đặt hàng.</p>
         {error && <p className="form-error" role="alert">{error}</p>}
         <form className="checkout-form" onSubmit={submit}>
@@ -80,7 +81,7 @@ export default function CheckoutPage() {
           <label>Ghi chú đơn hàng<textarea rows="2" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
           <label>Phương thức vận chuyển<select value={form.shippingMethod} onChange={(e) => setForm({ ...form, shippingMethod: e.target.value })}><option value="STANDARD">Tiêu chuẩn (2–4 ngày)</option><option value="EXPRESS">Giao nhanh (1–2 ngày)</option></select></label>
           <label>Phương thức thanh toán<select value={form.paymentMethod} onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}><option value="COD">Thanh toán khi nhận hàng (COD)</option><option value="ONLINE">Thanh toán trực tuyến mô phỏng</option></select></label>
-          <button className="checkout-submit" disabled={loading}>{loading ? "Đang tạo đơn…" : `Đặt hàng · ${money(total)}`}</button>
+          <button className="checkout-submit" disabled={loading}>{loading ? "Đang tạo đơn…" : `Đặt hàng · ${money(grandTotal)}`}</button>
         </form>
       </section>
     </main>
