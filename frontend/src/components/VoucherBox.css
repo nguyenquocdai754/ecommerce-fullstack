@@ -24,8 +24,13 @@
   cursor: pointer;
   white-space: nowrap;
 }
-.voucher-row button:disabled { opacity: .55; cursor: default; }
-.voucher-warn, .voucher-alert { color: #a6291a; }
+.voucher-row button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.voucher-warn, .voucher-alert {
+  color: #a6291a;
+}
 .voucher-alert {
   position: fixed;
   top: 14px;

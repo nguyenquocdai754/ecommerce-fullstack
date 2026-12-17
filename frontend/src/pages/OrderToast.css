@@ -23,9 +23,18 @@
   line-height: 1.5;
   animation: order-arrive .22s ease-out;
 }
-.order-toast.cancelled { --accent: #974707; --tint: #fff0da; }
-.order-toast.error { --accent: #ac3030; --tint: #fce4e4; }
-.order-toast strong { color: var(--accent); font-size: 15px; }
+.order-toast.cancelled {
+  --accent: #974707;
+  --tint: #fff0da;
+}
+.order-toast.error {
+  --accent: #ac3030;
+  --tint: #fce4e4;
+}
+.order-toast strong {
+  color: var(--accent);
+  font-size: 15px;
+}
 .order-toast > span, .order-toast > button {
   display: grid;
   place-items: center;
@@ -37,8 +46,14 @@
   color: var(--accent);
   font-size: 21px;
 }
-.order-toast > button { border: 0; background: transparent; cursor: pointer; }
-.order-toast > button:hover { background: var(--tint); }
+.order-toast > button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.order-toast > button:hover {
+  background: var(--tint);
+}
 .order-toast > i {
   position: absolute;
   inset: auto 0 0;
@@ -47,11 +62,28 @@
   transform-origin: left;
   animation: order-countdown 3s linear forwards;
 }
-.order-toast.error > i { animation-duration: 5s; }
-.order-toast:hover > i, .order-toast:focus-within > i { animation-play-state: paused; }
-@keyframes order-arrive { from { opacity: 0; transform: translateX(30px); } }
-@keyframes order-countdown { to { transform: scaleX(0); } }
+.order-toast.error > i {
+  animation-duration: 5s;
+}
+.order-toast:hover > i, .order-toast:focus-within > i {
+  animation-play-state: paused;
+}
+@keyframes order-arrive {
+  from {
+    opacity: 0;
+    transform: translateX(30px);
+  }
+}
+@keyframes order-countdown {
+  to {
+    transform: scaleX(0);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .order-toast { animation: none; }
-  .order-toast > i { animation-timing-function: steps(1, end); }
+  .order-toast {
+    animation: none;
+  }
+  .order-toast > i {
+    animation-timing-function: steps(1, end);
+  }
 }

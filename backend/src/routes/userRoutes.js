@@ -10,7 +10,17 @@ router.get("/me/addresses", controller.getAddresses);
 router.post("/me/addresses", controller.addAddress);
 router.put("/me/addresses/:id", controller.updateAddress);
 router.delete("/me/addresses/:id", controller.deleteAddress);
-router.get("/role-check", authorize("MANAGER", "ADMIN"), (req, res) => {
-    res.json({ success: true, data: { role: req.user.role } });
-});
+router.get(
+  "/role-check",
+  authorize("MANAGER", "ADMIN"),
+  (req, res) => {
+    res.json({
+      success: true,
+      data: {
+        role: req.user.role
+      }
+    });
+  }
+);
+
 module.exports = router;

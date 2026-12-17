@@ -1,6 +1,7 @@
 const app = require("./app");
 const pool = require("./config/database");
 const PORT = process.env.PORT || 3000;
+
 const startServer = async () => {
   try {
     await pool.query("SELECT 1");
@@ -13,4 +14,5 @@ const startServer = async () => {
     process.exit(1);
   }
 };
+
 startServer();

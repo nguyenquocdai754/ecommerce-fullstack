@@ -6,7 +6,6 @@ const products = require("../controllers/productController");
 const categories = require("../controllers/categoryManagementController");
 const dashboard = require("../controllers/dashboardController");
 const reviews = require("../controllers/reviewController");
-
 router.use(auth, authorize("MANAGER", "ADMIN"));
 router.get("/dashboard", dashboard.getSummary);
 router.get("/orders", orders.managementList);
@@ -25,5 +24,4 @@ router.patch("/categories/:id/status", categories.status);
 router.get("/reviews", reviews.managementList);
 router.patch("/reviews/:id/status", reviews.updateStatus);
 router.delete("/reviews/:id", reviews.deleteForManagement);
-
 module.exports = router;
